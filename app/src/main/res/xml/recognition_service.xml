@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Meta-data do JarvisRecognitionService (android.speech.RecognitionService).
+  Referenciado pelo meta-data "android.speech" no AndroidManifest.
+  O android:settingsActivity mostra o ícone de engrenagem para este
+  reconhecedor nas configurações de entrada de voz do sistema.
+-->
+<recognition-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:settingsActivity="br.com.jarvis.SettingsActivity" />
