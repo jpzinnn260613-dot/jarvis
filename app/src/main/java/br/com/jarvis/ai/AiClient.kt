@@ -90,7 +90,7 @@ object AiClient {
                 ?: throw AiException("A IA respondeu vazia. Tente de novo em instantes.", response.code)
 
             val eventData = StringBuilder()
-            fun flushEvent() {
+            suspend fun flushEvent() {
                 if (eventData.isEmpty()) return
                 val data = eventData.toString()
                 eventData.clear()

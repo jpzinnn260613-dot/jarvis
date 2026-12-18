@@ -201,7 +201,7 @@ class ActionExecutor(
             ?: return "Para que horas você quer o alarme?"
 
         val intent = Intent(AlarmClock.ACTION_SET_ALARM).apply {
-            putExtra(AlarmClock.EXTRA_HOURS, hour)
+            putExtra(AlarmClock.EXTRA_HOUR, hour)
             putExtra(AlarmClock.EXTRA_MINUTES, minute)
             putExtra(AlarmClock.EXTRA_SKIP_UI, true)
             paramString(params, "rotulo", "label", "nome")?.let {

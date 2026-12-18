@@ -220,7 +220,7 @@ fun SettingsScreen(
                         value = groqKey,
                         onValueChange = { value ->
                             groqKey = value
-                            onUpdate { it.copy(groqKey = value.trim()) }
+                            onUpdate { it.copy(groqApiKey = value.trim()) }
                         },
                         label = { Text("Chave de API do Groq") },
                         visualTransformation = PasswordVisualTransformation(),
