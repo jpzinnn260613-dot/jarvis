@@ -1,8 +1,7 @@
 name: Build Debug APK
 
-# Sobe o APK de depuração nas Actions a cada push/PR (e manualmente).
-# O build NÃO usa gradlew/gradle-wrapper.jar: o Gradle 8.9 é instalado pelo
-# setup-gradle e o modelo Vosk pt-BR é baixado aqui (não vai para o git).
+# JARVIS 2.0: usa o Gradle Wrapper (gradlew) versionado, JDK 17 e Android SDK 35.
+# O modelo Vosk pt-BR (dezenas de MB) NÃO vai para o git: é baixado aqui.
 on:
   push:
     branches: [ main, master ]
@@ -22,24 +21,19 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Gradle 8.9
-        uses: gradle/actions/setup-gradle@v4
+      - name: Android SDK 35
+        uses: android-actions/setup-android@v3
         with:
-          gradle-version: '8.9'
+          packages: 'platforms;android-35 build-tools;35.0.0'
 
-      # Modelo da palavra de ativação (offline): o zip traz a pasta raiz
-      # vosk-model-small-pt-0.3/; copiamos apenas o CONTEÚDO dela para
-      # app/src/main/assets/model/ (final.mdl, Gr.fst, HCLr.fst, ivector/...).
-      # Obs.: este modelo 0.3 NÃO tem conf/model.conf — o layout é o antigo.
-      - name: Baixar modelo Vosk pt-BR
+      - name: Baixar modelo Vosk pt-BR (palavra de ativação offline)
         run: |
           set -euo pipefail
           mkdir -p app/src/main/assets/model
           curl -L --fail --retry 3 \
             -o /tmp/vosk-model-small-pt-0.3.zip \
             https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
-          rm -rf /tmp/vosk-model-unzip
-          mkdir -p /tmp/vosk-model-unzip
+          rm -rf /tmp/vosk-model-unzip && mkdir -p /tmp/vosk-model-unzip
           unzip -q /tmp/vosk-model-small-pt-0.3.zip -d /tmp/vosk-model-unzip
           top_dirs=$(find /tmp/vosk-model-unzip -mindepth 1 -maxdepth 1 -type d)
           if [ "$(printf '%s\n' "$top_dirs" | sed '/^$/d' | wc -l)" -eq 1 ]; then
@@ -50,20 +44,20 @@ jobs:
           cp -a "$src_dir"/. app/src/main/assets/model/
           test -f app/src/main/assets/model/final.mdl
           test -f app/src/main/assets/model/Gr.fst
-          # O StorageService.unpack do vosk-android EXIGE este arquivo "uuid"
-          # dentro da pasta do modelo (o zip oficial não o traz). O Gradle
-          # também gera um no build (generateVoskModelUuid); este é redundante
-          # de propósito, para o APK sair correto mesmo se a ordem mudar.
+          # StorageService.unpack do Vosk EXIGE o arquivo "uuid" (o Gradle também gera).
           cat /proc/sys/kernel/random/uuid > app/src/main/assets/model/uuid
           test -s app/src/main/assets/model/uuid
           du -sh app/src/main/assets/model
 
+      - name: Testes unitários (JVM)
+        run: ./gradlew testDebugUnitTest --no-daemon
+
       - name: Compilar APK debug
-        run: gradle assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon
 
       - name: Publicar APK como artefato
         uses: actions/upload-artifact@v4
         with:
-          name: jarvis-debug-apk
+          name: jarvis-2.0-debug-apk
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error

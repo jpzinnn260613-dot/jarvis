@@ -104,11 +104,34 @@ object TtsManager {
         speakInternal(clean, flush = false)
     }
 
+    @Volatile
+    private var speechVolume: Float = 1.0f
+
+    /** Aplica velocidade/pitch/volume/voz/idioma das configurações (chamar ao salvar e ao iniciar). */
+    fun applySettings(rate: Float, pitch: Float, volume: Float, voiceName: String, languageTag: String) {
+        speechVolume = volume.coerceIn(0f, 1f)
+        val engine = tts ?: return
+        runCatching {
+            val locale = Locale.forLanguageTag(languageTag.ifBlank { "pt-BR" })
+            engine.setLanguage(locale)
+            engine.setSpeechRate(rate.coerceIn(0.5f, 2.0f))
+            engine.setPitch(pitch.coerceIn(0.5f, 2.0f))
+            if (voiceName.isNotBlank()) {
+                engine.voices?.firstOrNull { it.name == voiceName }?.let { engine.voice = it }
+            }
+        }
+    }
+
+    /** Nomes das vozes do idioma atual disponíveis no aparelho (para a tela de voz). */
+    fun availableVoices(): List<String> =
+        runCatching { tts?.voices?.map { it.name }?.sorted().orEmpty() }.getOrDefault(emptyList())
+
     private fun speakInternal(text: String, flush: Boolean) {
         val engine = tts ?: return
         pendingUtterances.incrementAndGet()
         _speaking.value = true
         val params = Bundle()
+        params.putFloat(TextToSpeech.Engine.KEY_PARAM_VOLUME, speechVolume)
         val utteranceId = "jarvis-${System.nanoTime()}"
         val queueMode = if (flush) TextToSpeech.QUEUE_FLUSH else TextToSpeech.QUEUE_ADD
         val result = engine.speak(text, queueMode, params, utteranceId)

@@ -54,7 +54,10 @@ object AssistantEngine {
         if (initialized) return
         appContext = context.applicationContext
         TtsManager.init(appContext)
-        speech = SpeechManager(appContext)
+        SettingsRepository.current().let { s ->
+            TtsManager.applySettings(s.ttsRate, s.ttsPitch, s.ttsVolume, s.ttsVoiceName, s.languageTag)
+        }
+        speech = SpeechManager(appContext) { SettingsRepository.current().languageTag }
         executor = ActionExecutor(appContext) { prompt -> askConfirmation(prompt) }
         initialized = true
     }
@@ -92,7 +95,10 @@ object AssistantEngine {
         if (!initialized || isActive()) return
         job = scope.launch {
             try {
-                speakAndWait("Olá, senhor. Sou o Jarvis. Sua voz está funcionando.")
+                val s = SettingsRepository.current()
+                val name = s.assistantName.ifBlank { "Jarvis" }
+                val who = s.userName.ifBlank { "senhor" }
+                speakAndWait("Olá, $who. Sou o $name. Sua voz está funcionando.")
             } catch (e: CancellationException) {
                 throw e
             } finally {
@@ -131,8 +137,30 @@ object AssistantEngine {
                     break
                 }
 
-                ConversationStore.addUser(userText)
-                val reply = askAiAndSpeak()
+                // 1) Comandos determinísticos do aparelho/hora: sem IA, sem rede.
+                // 2) O resto vai para a IA (que pode devolver JSON de ação).
+                val settingsNow = SettingsRepository.current()
+                val reply: String? = when (val local = CommandInterpreter.interpret(heard, settingsNow.wakeWord)) {
+                    is CommandInterpreter.LocalCommand.DeviceAction -> {
+                        ConversationStore.addUser(userText)
+                        val result = executor.execute(local.json)
+                        ConversationStore.addAssistant(result)
+                        speakAndWait(result)
+                        result
+                    }
+                    is CommandInterpreter.LocalCommand.Spoken -> {
+                        ConversationStore.addUser(userText)
+                        val spoken = settingsNow.userName.ifBlank { null }
+                            ?.let { local.text.replace("senhor", it) } ?: local.text
+                        ConversationStore.addAssistant(spoken)
+                        speakAndWait(spoken)
+                        spoken
+                    }
+                    CommandInterpreter.LocalCommand.Unknown -> {
+                        ConversationStore.addUser(userText)
+                        askAiAndSpeak()
+                    }
+                }
                 if (reply == null) break // erro já falado (chave, rede, limite...)
 
                 if (!SettingsRepository.current().continuousConversation) break
@@ -308,31 +336,14 @@ object AssistantEngine {
         return sentences
     }
 
-    private fun stripWakeWord(text: String): String {
-        var result = text.trim()
-        val prefixes = listOf("hey jarvis", "ei jarvis", "olá jarvis", "ola jarvis", "jarvis")
-        val lower = result.lowercase()
-        for (prefix in prefixes) {
-            if (lower.startsWith(prefix)) {
-                result = result.substring(prefix.length).trimStart(' ', ',', ':', '.')
-                break
-            }
-        }
-        return result.trim()
-    }
+    private fun stripWakeWord(text: String): String =
+        br.com.jarvis.data.TextTools.stripWakeWord(
+            text, SettingsRepository.current().wakeWord
+        )
 
-    private fun isStopCommand(text: String): Boolean {
-        val normalized = normalizeText(text)
-        return normalized in STOP_WORDS
-    }
+    private fun isStopCommand(text: String): Boolean =
+        br.com.jarvis.data.TextTools.isStopCommand(text)
 
-    private fun normalizeText(text: String): String {
-        val noAccents = Normalizer.normalize(text.lowercase(), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-        return noAccents.replace(Regex("[^a-z0-9 ]+"), " ").replace(Regex("\\s+"), " ").trim()
-    }
-
-    private val STOP_WORDS = setOf(
-        "para", "pare", "parar", "interromper", "cancela", "cancelar", "chega", "tchau"
-    )
+    private fun normalizeText(text: String): String =
+        br.com.jarvis.data.TextTools.normalize(text)
 }

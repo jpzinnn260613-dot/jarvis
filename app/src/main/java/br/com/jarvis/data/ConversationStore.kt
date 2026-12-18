@@ -77,6 +77,9 @@ object ConversationStore {
     }
 
     private fun persistLocked() {
+        // Privacidade: se o usuário desligou "salvar histórico", a conversa
+        // vive só na memória da sessão e não é gravada em disco.
+        if (!SettingsRepository.current().saveHistory) return
         val array = JSONArray()
         _messages.value.forEach { message ->
             array.put(

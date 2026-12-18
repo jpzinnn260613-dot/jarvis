@@ -21,7 +21,10 @@ import kotlin.coroutines.resume
  * thread principal e ser destruído após cada uso) numa função suspensível:
  * escuta até o silêncio do usuário e devolve o texto (ou null em erro/silêncio).
  */
-class SpeechManager(context: Context) {
+class SpeechManager(
+    context: Context,
+    private val languageTag: () -> String = { PT_BR_TAG }
+) {
 
     private val appContext = context.applicationContext
 
@@ -54,8 +57,8 @@ class SpeechManager(context: Context) {
                     RecognizerIntent.EXTRA_LANGUAGE_MODEL,
                     RecognizerIntent.LANGUAGE_MODEL_FREE_FORM
                 )
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE, PT_BR_TAG)
-                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, PT_BR_TAG)
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, languageTag())
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, languageTag())
                 putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
                 putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
                 // Encerra após ~1,5s de silêncio: é o "até o silêncio" do pedido.

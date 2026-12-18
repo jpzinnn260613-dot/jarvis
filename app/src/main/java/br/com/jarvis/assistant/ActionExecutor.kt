@@ -68,6 +68,9 @@ class ActionExecutor(
                     readScreen()
                 action in setOf("rolar", "descer", "subir", "scroll") ->
                     scrollScreen(params, action)
+                action in setOf("bateria", "battery", "nivel_bateria") -> batteryInfo()
+                action in setOf("notificacoes", "notifications", "central_notificacoes") ->
+                    globalAction(JarvisAccessibilityService.ACTION_NOTIFICATIONS, "Abrindo as notificações.")
                 else -> "Não conheço essa ação ainda, senhor."
             }
         } catch (e: Exception) {
@@ -375,6 +378,21 @@ class ActionExecutor(
         val ok = service.scroll(hint, forward = !up)
         return if (ok) (if (up) "Rolando para cima." else "Rolando para baixo.")
         else "Nao encontrei nada para rolar na tela."
+    }
+
+    private fun batteryInfo(): String {
+        val intent = context.registerReceiver(null, android.content.IntentFilter(
+            android.content.Intent.ACTION_BATTERY_CHANGED)) ?: return "Não consegui ler a bateria."
+        val level = intent.getIntExtra(android.os.BatteryManager.EXTRA_LEVEL, -1)
+        val scale = intent.getIntExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+        val status = intent.getIntExtra(android.os.BatteryManager.EXTRA_STATUS,
+            android.os.BatteryManager.BATTERY_STATUS_UNKNOWN)
+        if (level < 0 || scale <= 0) return "Não consegui ler a bateria."
+        val pct = level * 100 / scale
+        val charging = status == android.os.BatteryManager.BATTERY_STATUS_CHARGING ||
+            status == android.os.BatteryManager.BATTERY_STATUS_FULL
+        return if (charging) "A bateria está em $pct por cento e carregando."
+        else "A bateria está em $pct por cento."
     }
 
     // ------------------------------------------------------------------ utils

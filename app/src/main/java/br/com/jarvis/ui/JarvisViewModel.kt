@@ -5,6 +5,9 @@ import android.app.Application
 import android.content.pm.PackageManager
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.AndroidViewModel
+import br.com.jarvis.ai.AiClient
+import br.com.jarvis.ai.AiDiagnosticsStore
+import br.com.jarvis.ai.AiTestResult
 import br.com.jarvis.assistant.AssistantEngine
 import br.com.jarvis.assistant.JarvisState
 import br.com.jarvis.data.ConversationStore
@@ -12,7 +15,12 @@ import br.com.jarvis.data.JarvisSettings
 import br.com.jarvis.data.SettingsRepository
 import br.com.jarvis.service.OverlayService
 import br.com.jarvis.service.WakeWordService
+import br.com.jarvis.voice.TtsManager
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.launch
 
 /**
  * MVVM sem Hilt: a Activity cria a ViewModel, que expõe os StateFlows dos
@@ -28,6 +36,38 @@ class JarvisViewModel(application: Application) : AndroidViewModel(application) 
     val partialAssistantText = JarvisState.partialAssistantText
     val wakeWordActive = JarvisState.wakeWordActive
     val lastError = JarvisState.lastError
+    val aiDiagnostics = AiDiagnosticsStore.state
+
+    private val _aiTestResult = MutableStateFlow<AiTestResult?>(null)
+    val aiTestResult: StateFlow<AiTestResult?> = _aiTestResult.asStateFlow()
+    private val _aiTesting = MutableStateFlow(false)
+    val aiTesting: StateFlow<Boolean> = _aiTesting.asStateFlow()
+
+    private val _voices = MutableStateFlow<List<String>>(emptyList())
+    val voices: StateFlow<List<String>> = _voices.asStateFlow()
+
+    init {
+        // Voz configurada vale na hora: velocidade/pitch/volume/voz/idioma.
+        viewModelScope.launch {
+            settings.collect { s ->
+                TtsManager.applySettings(s.ttsRate, s.ttsPitch, s.ttsVolume, s.ttsVoiceName, s.languageTag)
+            }
+        }
+        refreshVoices()
+    }
+
+    fun refreshVoices() {
+        _voices.value = TtsManager.availableVoices()
+    }
+
+    fun testAiConnection() {
+        if (_aiTesting.value) return
+        _aiTesting.value = true
+        viewModelScope.launch {
+            _aiTestResult.value = AiClient.testConnection(SettingsRepository.current())
+            _aiTesting.value = false
+        }
+    }
 
     fun onMicrophoneTap() = AssistantEngine.onBubbleTap()
 

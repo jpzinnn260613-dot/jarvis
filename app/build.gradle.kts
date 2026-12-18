@@ -7,14 +7,14 @@ plugins {
 
 android {
     namespace = "br.com.jarvis"
-    compileSdk = 34
+    compileSdk = 35
 
     defaultConfig {
         applicationId = "br.com.jarvis"
         minSdk = 26
-        targetSdk = 34
-        versionCode = 1
-        versionName = "1.0.0"
+        targetSdk = 35
+        versionCode = 2
+        versionName = "2.0.0"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -42,6 +42,7 @@ android {
 
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     composeOptions {
         // 1.5.14 é a versão do Compose Compiler compatível com o Kotlin 1.9.24.
@@ -83,6 +84,10 @@ dependencies {
     // Palavra de ativação offline (Vosk + JNA)
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
+
+    // Testes JVM (lógica pura: comandos locais, wake word, prompt, erros de API)
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }
 
 // O StorageService.unpack do vosk-android EXIGE um arquivo "uuid" dentro da

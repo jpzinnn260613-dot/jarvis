@@ -32,8 +32,13 @@ class WakeWordManager(
     private val appContext: Context,
     private val onWakeWord: () -> Unit,
     private val onError: (String) -> Unit,
-    private val onReady: () -> Unit = {}
+    private val onReady: () -> Unit = {},
+    wakeWord: String = "Jarvis"
 ) : RecognitionListener {
+
+    /** Palavra de ativação configurada (normalizada), além das variantes de "jarvis". */
+    private val customWakeWord: String =
+        wakeWord.trim().lowercase().replace(Regex("[^a-zà-ÿ ]"), "").trim()
 
     private var model: Model? = null
     private var recognizer: Recognizer? = null
@@ -257,29 +262,34 @@ class WakeWordManager(
             .joinToString(" ")
         if (normalized.isEmpty()) return false
 
-        // 1) Variante conhecida/exata (a palavra ou sua transcrição provável
-        //    pelo modelo pt-BR: "jarbas", "jarda", "jarva"...).
-        // Formato com espaços removidos também casa ("heyjarvis", "jarravis").
+        // Palavras-alvo: as variantes históricas de "jarvis" + a palavra
+        // configurada pelo usuário (com "ei/hey <palavra>").
+        val targets = mutableListOf<String>()
+        targets += WAKE_VARIANTS
+        if (customWakeWord.isNotBlank() && customWakeWord != "jarvis") {
+            targets += listOf(customWakeWord, "hey $customWakeWord", "ei $customWakeWord")
+            customWakeWord.split(" ").firstOrNull()?.let { targets += it }
+        }
         val compact = normalized.replace(" ", "")
-        if (WAKE_VARIANTS.any { variant ->
+        if (targets.any { variant ->
                 normalized.contains(variant) || compact.contains(variant.replace(" ", ""))
             }
         ) {
             return true
         }
 
-        // 2) Fuzzy no enunciado CURTO inteiro: quem acorda o Jarvis costuma
-        //    falar só a palavra, então "jarravis"/"jarvas" (≤2 edições,
-        //    até 10 letras) contam — sem disparar no meio de uma frase.
-        if (compact.length in 5..10 && levenshtein(compact, "jarvis") <= 2) {
+        // Fuzzy: enunciado curto inteiro (≤2 edições) ou token longo (≤1 edição),
+        // contra "jarvis" e contra a palavra personalizada.
+        val fuzzyTargets = listOf("jarvis", customWakeWord.replace(" ", ""))
+            .filter { it.isNotBlank() }
+        if (fuzzyTargets.any { t ->
+                compact.length in 5..10 && levenshtein(compact, t) <= 2
+            }
+        ) {
             return true
         }
-
-        // 3) Fuzzy estrito por token longo: ≤1 edição em palavra de 6+
-        //    letras ("jardis", "jarvys", "jarves"...), para não acordar
-        //    com palavras comuns parecidas ("graves" tem distância 2).
         return normalized.split(" ").any { token ->
-            token.length >= 6 && levenshtein(token, "jarvis") <= 1
+            token.length >= 6 && fuzzyTargets.any { t -> levenshtein(token, t) <= 1 }
         }
     }
 
