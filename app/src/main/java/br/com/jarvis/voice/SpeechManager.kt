@@ -31,6 +31,7 @@ class SpeechManager(context: Context) {
         private set
 
     suspend fun listen(): String? = withContext(Dispatchers.Main) {
+        lastErrorCode = null
         if (!SpeechRecognizer.isRecognitionAvailable(appContext)) {
             Log.e(TAG, "SpeechRecognizer não disponível neste aparelho")
             lastErrorCode = SpeechRecognizer.ERROR_CLIENT

@@ -10,6 +10,7 @@ import android.media.AudioManager
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.ContactsContract
+import br.com.jarvis.service.JarvisAccessibilityService
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.net.URLEncoder
@@ -55,6 +56,18 @@ class ActionExecutor(
                     toggleFlashlight(params, action)
                 action in setOf("volume", "ajustar_volume", "aumentar_volume", "diminuir_volume") ->
                     setVolume(params, action)
+                action in setOf("clicar_texto", "tocar_texto", "clicar", "click_text", "tocar_em") ->
+                    clickByText(params)
+                action in setOf("voltar", "back") ->
+                    globalAction(JarvisAccessibilityService.ACTION_BACK, "Voltando.")
+                action in setOf("inicio", "tela_inicial", "home") ->
+                    globalAction(JarvisAccessibilityService.ACTION_HOME, "Indo para a tela inicial.")
+                action in setOf("recentes", "recents") ->
+                    globalAction(JarvisAccessibilityService.ACTION_RECENTS, "Abrindo os recentes.")
+                action in setOf("ler_tela", "o_que_tem_na_tela", "descreva_a_tela") ->
+                    readScreen()
+                action in setOf("rolar", "descer", "subir", "scroll") ->
+                    scrollScreen(params, action)
                 else -> "Não conheço essa ação ainda, senhor."
             }
         } catch (e: Exception) {
@@ -323,6 +336,45 @@ class ActionExecutor(
         val target = (levelPercent * max / 100).coerceIn(0, max)
         audio.setStreamVolume(AudioManager.STREAM_MUSIC, target, 0)
         return "Volume ajustado para $levelPercent por cento."
+    }
+
+    // ------------------------------------------------- acessibilidade
+
+    private fun accessibility(): JarvisAccessibilityService? = JarvisAccessibilityService.current()
+
+    private fun accessibilityMissing(): String =
+        "O controle por acessibilidade esta desligado. Ative o Jarvis em Configuracoes > Acessibilidade e tente de novo."
+
+    private suspend fun clickByText(params: JSONObject): String {
+        val target = paramString(params, "texto", "alvo", "botao", "elemento")
+            ?: return "Em qual botao devo tocar?"
+        val service = accessibility() ?: return accessibilityMissing()
+        if (!confirmar("Posso tocar em $target agora?")) return "Ok, nao toquei em nada."
+        val clicked = service.clickByText(target)
+        return if (clicked != null) "Toquei em $clicked." else "Nao encontrei $target na tela."
+    }
+
+    private fun globalAction(action: Int, successText: String): String {
+        val service = accessibility() ?: return accessibilityMissing()
+        return if (service.global(action)) successText
+        else "Nao consegui executar isso agora."
+    }
+
+    private fun readScreen(): String {
+        val service = accessibility() ?: return accessibilityMissing()
+        val texts = service.visibleTexts()
+        if (texts.isEmpty()) return "A tela parece vazia agora."
+        val joined = texts.joinToString(", ").take(400)
+        return "Na tela vejo: $joined."
+    }
+
+    private fun scrollScreen(params: JSONObject, action: String): String {
+        val service = accessibility() ?: return accessibilityMissing()
+        val up = action == "subir" || paramString(params, "direcao") == "subir"
+        val hint = paramString(params, "alvo", "lista")
+        val ok = service.scroll(hint, forward = !up)
+        return if (ok) (if (up) "Rolando para cima." else "Rolando para baixo.")
+        else "Nao encontrei nada para rolar na tela."
     }
 
     // ------------------------------------------------------------------ utils

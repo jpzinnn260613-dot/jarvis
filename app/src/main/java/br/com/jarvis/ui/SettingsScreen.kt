@@ -335,6 +335,29 @@ fun SettingsScreen(
                 )
             }
 
+            // -------------------------------------------------- acessibilidade
+            SectionCard(title = "Controle do Android") {
+                val a11yOn = remember(settings) {
+                    br.com.jarvis.service.JarvisAccessibilityService.isEnabled(context)
+                }
+                Text(
+                    text = if (a11yOn) {
+                        "Acessibilidade ATIVA: o Jarvis pode ler a tela, tocar em botoes e rolar listas quando voce pede."
+                    } else {
+                        "Acessibilidade desligada: toque, leitura de tela e rolagem por comando de voz ficam indisponiveis (abrir apps e ligacoes continuam por Intents)."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { br.com.jarvis.service.JarvisAccessibilityService.openSettings(context) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Ativar controle por acessibilidade")
+                }
+            }
+
             // -------------------------------------------------------- bolha
             SectionCard(title = "Bolha flutuante") {
                 SwitchRow(

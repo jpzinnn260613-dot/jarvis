@@ -1,6 +1,7 @@
 package br.com.jarvis.assistant
 
 import android.content.Context
+import android.speech.SpeechRecognizer
 import android.util.Log
 import br.com.jarvis.ai.AiClient
 import br.com.jarvis.ai.AiException
@@ -111,7 +112,17 @@ object AssistantEngine {
                 rounds++
                 val heard = currentText ?: listenOnce()
                 currentText = null
-                if (heard == null) break // silêncio ou erro de reconhecimento
+                if (heard == null) {
+                    // Falha de escuta na 1a rodada: fala o motivo em vez de morrer mudo.
+                    if (rounds == 1 && initialText == null) {
+                        speech.lastErrorCode?.let { code ->
+                            speechErrorMessage(code)?.let { msg ->
+                                runCatching { speakAndWait(msg) }
+                            }
+                        }
+                    }
+                    break
+                }
 
                 val userText = stripWakeWord(heard)
                 if (userText.isBlank()) break
@@ -140,6 +151,24 @@ object AssistantEngine {
             }
             JarvisState.resetConversationText()
         }
+    }
+
+    /** Detecta resposta-ação mesmo se o modelo envolver em cerca de codigo. */
+    private fun isJsonStart(text: String): Boolean {
+        val clean = text.trimStart().removePrefix("```json").removePrefix("```").trimStart()
+        return clean.startsWith("{")
+    }
+
+    private fun speechErrorMessage(code: Int): String? = when (code) {
+        SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT ->
+            "Nao captei o que voce disse, senhor. Tente de novo."
+        SpeechRecognizer.ERROR_AUDIO, SpeechRecognizer.ERROR_CLIENT ->
+            "Tive um problema com o microfone agora. Tente de novo."
+        SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+            "Estou sem conexao para ouvir voce agora."
+        SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS ->
+            "Preciso da permissao de microfone para ouvir voce. Abra as permissoes do Jarvis."
+        else -> null
     }
 
     private suspend fun listenOnce(): String? {
@@ -173,7 +202,7 @@ object AssistantEngine {
                 JarvisState.setPartialAssistant(full.toString().trim())
 
                 if (!jsonMode) {
-                    if (full.toString().trimStart().startsWith("{")) {
+                    if (isJsonStart(full.toString())) {
                         // Resposta de ação: não falar; o JSON será executado no fim.
                         jsonMode = true
                     } else {
@@ -203,7 +232,7 @@ object AssistantEngine {
             return null
         }
 
-        if (jsonMode || answer.startsWith("{")) {
+        if (jsonMode || isJsonStart(answer)) {
             JarvisState.setState(AssistantState.THINKING)
             val result = executor.execute(answer)
             ConversationStore.addAssistant(result)
