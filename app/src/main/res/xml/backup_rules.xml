@@ -1,0 +1,4 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Backup desligado no manifest (allowBackup=false): as chaves de API
+     criptografadas não devem sair do aparelho. Arquivo só por completude. -->
+<full-backup-content />

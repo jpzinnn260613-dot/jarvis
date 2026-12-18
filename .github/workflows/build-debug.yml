@@ -1,0 +1,63 @@
+name: Build Debug APK
+
+# Sobe o APK de depuração nas Actions a cada push/PR (e manualmente).
+# O build NÃO usa gradlew/gradle-wrapper.jar: o Gradle 8.9 é instalado pelo
+# setup-gradle e o modelo Vosk pt-BR é baixado aqui (não vai para o git).
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      # Modelo da palavra de ativação (offline): o zip traz a pasta raiz
+      # vosk-model-small-pt-0.3/; copiamos apenas o CONTEÚDO dela para
+      # app/src/main/assets/model/ (final.mdl, Gr.fst, HCLr.fst, ivector/...).
+      # Obs.: este modelo 0.3 NÃO tem conf/model.conf — o layout é o antigo.
+      - name: Baixar modelo Vosk pt-BR
+        run: |
+          set -euo pipefail
+          mkdir -p app/src/main/assets/model
+          curl -L --fail --retry 3 \
+            -o /tmp/vosk-model-small-pt-0.3.zip \
+            https://alphacephei.com/vosk/models/vosk-model-small-pt-0.3.zip
+          rm -rf /tmp/vosk-model-unzip
+          mkdir -p /tmp/vosk-model-unzip
+          unzip -q /tmp/vosk-model-small-pt-0.3.zip -d /tmp/vosk-model-unzip
+          top_dirs=$(find /tmp/vosk-model-unzip -mindepth 1 -maxdepth 1 -type d)
+          if [ "$(printf '%s\n' "$top_dirs" | sed '/^$/d' | wc -l)" -eq 1 ]; then
+            src_dir="$top_dirs"
+          else
+            src_dir=/tmp/vosk-model-unzip
+          fi
+          cp -a "$src_dir"/. app/src/main/assets/model/
+          test -f app/src/main/assets/model/final.mdl
+          test -f app/src/main/assets/model/Gr.fst
+          du -sh app/src/main/assets/model
+
+      - name: Compilar APK debug
+        run: gradle assembleDebug --no-daemon
+
+      - name: Publicar APK como artefato
+        uses: actions/upload-artifact@v4
+        with:
+          name: jarvis-debug-apk
+          path: app/build/outputs/apk/debug/app-debug.apk
+          if-no-files-found: error

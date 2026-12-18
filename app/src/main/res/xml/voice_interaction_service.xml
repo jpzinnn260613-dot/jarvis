@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Meta-data do VoiceInteractionService.
+  ATENÇÃO: sessionService e settingsActivity são strings com o nome COMPLETO
+  da classe — o compilador não confere. Um erro de digitação aqui faz o app
+  simplesmente não aparecer em "Apps padrão > Assistente digital".
+  android:recognitionService foi omitido de propósito: o reconhecimento é
+  feito com o SpeechRecognizer do Android dentro do nosso próprio processo.
+-->
+<voice-interaction-service xmlns:android="http://schemas.android.com/apk/res/android"
+    android:sessionService="br.com.jarvis.service.voice.JarvisVoiceInteractionSessionService"
+    android:settingsActivity="br.com.jarvis.SettingsActivity"
+    android:supportsAssist="true"
+    android:supportsLaunchVoiceAssistFromKeyguard="true" />

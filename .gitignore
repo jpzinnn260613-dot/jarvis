@@ -1,0 +1,14 @@
+*.iml
+.gradle/
+local.properties
+.idea/
+build/
+app/build/
+captures/
+
+# Modelo Vosk pt-br (dezenas de MB) vai em app/src/main/assets/model/
+# e NÃO deve ir para o Git. Veja o README.
+app/src/main/assets/model/
+app/src/main/assets/vosk-model-small-pt-0.3/
+app/src/main/assets/vosk-model-small-pt/
+*.apk
