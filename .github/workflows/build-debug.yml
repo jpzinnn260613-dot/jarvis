@@ -50,6 +50,12 @@ jobs:
           cp -a "$src_dir"/. app/src/main/assets/model/
           test -f app/src/main/assets/model/final.mdl
           test -f app/src/main/assets/model/Gr.fst
+          # O StorageService.unpack do vosk-android EXIGE este arquivo "uuid"
+          # dentro da pasta do modelo (o zip oficial não o traz). O Gradle
+          # também gera um no build (generateVoskModelUuid); este é redundante
+          # de propósito, para o APK sair correto mesmo se a ordem mudar.
+          cat /proc/sys/kernel/random/uuid > app/src/main/assets/model/uuid
+          test -s app/src/main/assets/model/uuid
           du -sh app/src/main/assets/model
 
       - name: Compilar APK debug

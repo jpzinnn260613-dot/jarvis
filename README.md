@@ -40,8 +40,10 @@ atingido e modelo errado viram frases em voz alta (e ficam no histórico).
 ## 2. Modelo da palavra de ativação (Vosk, offline)
 
 Para o “Jarvis” em segundo plano você precisa do modelo pequeno em
-português (a escuta roda com gramática restrita só à palavra de ativação,
-o que poupa bateria):
+português. A escuta usa o modelo aberto a 16 kHz com comparação aproximada
+(fuzzy) dos parciais: “jarvis” não existe no vocabulário do modelo pequeno
+e o Vosk ignora termos de gramática fora do vocabulário, então gramática
+restrita nunca casaria a palavra.
 
 1. Baixe **`vosk-model-small-pt-0.3`** em <https://alphacephei.com/vosk/models>
 2. Descompacte o **conteúdo** da pasta (final.mdl, Gr.fst, HCLr.fst,
@@ -55,6 +57,13 @@ o que poupa bateria):
 > (`curl` do zip oficial → descompacta → copia o conteúdo para
 > `app/src/main/assets/model/`), então o APK das Actions já sai com o
 > modelo embutido — sem você precisar subir o arquivo para o repositório.
+>
+> **Observação (correção do carregamento):** o `StorageService.unpack` do
+> vosk-android exige um arquivo `uuid` dentro da pasta do modelo nos assets
+> — o zip oficial não o traz, e sem ele a ativação falhava com “modelo não
+> encontrado/carregado” mesmo com a pasta presente. O build gera esse
+> `uuid` automaticamente (tarefa `generateVoskModelUuid` no
+> `app/build.gradle.kts` e step no workflow); você não precisa criá-lo.
 
 ---
 

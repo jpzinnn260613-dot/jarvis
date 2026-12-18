@@ -300,11 +300,14 @@ fun SettingsScreen(
                     }
                 )
                 val modelText = when (modelAvailable) {
-                    true -> "Modelo Vosk em português: encontrado nos assets do app."
-                    false -> "Modelo Vosk NÃO encontrado. Baixe o vosk-model-small-pt-0.3, " +
+                    true -> "Arquivos do modelo Vosk encontrados nos assets do app. " +
+                        "O modelo é copiado e carregado ao ativar a escuta — se falhar, " +
+                        "o erro real é falado na hora."
+                    false -> "Arquivos do modelo Vosk ausentes ou incompletos nos assets " +
+                        "(faltam final.mdl/uuid). Baixe o vosk-model-small-pt-0.3, " +
                         "descompacte em app/src/main/assets/model e recompile (veja o README). " +
                         "Sem ele, o Jarvis avisa por voz ao ligar."
-                    null -> "Verificando o modelo Vosk..."
+                    null -> "Verificando os arquivos do modelo Vosk..."
                 }
                 Text(
                     text = modelText + if (wakeWordActive) " Escuta ativa agora." else "",

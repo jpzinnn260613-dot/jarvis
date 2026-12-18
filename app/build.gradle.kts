@@ -1,3 +1,5 @@
+import java.util.UUID
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -82,3 +84,29 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
 }
+
+// O StorageService.unpack do vosk-android EXIGE um arquivo "uuid" dentro da
+// pasta do modelo em assets (ele compara esse uuid com o da cópia em
+// armazenamento externo para decidir se precisa copiar de novo). O zip
+// oficial do vosk-model-small-pt-0.3 NÃO traz esse arquivo — sem ele, o
+// unpack lança FileNotFoundException e a palavra de ativação nunca carrega.
+// Esta tarefa gera o uuid a cada build, apenas se a pasta do modelo existir
+// (sem modelo local o build continua funcionando, com o aviso por voz).
+val generateVoskModelUuid by tasks.registering {
+    description = "Gera assets/model/uuid exigido pelo StorageService do Vosk"
+    doLast {
+        val modelDir = layout.projectDirectory.dir("src/main/assets/model").asFile
+        if (modelDir.isDirectory) {
+            val uuidFile = modelDir.resolve("uuid")
+            uuidFile.writeText(UUID.randomUUID().toString())
+            logger.lifecycle("Jarvis: uuid do modelo Vosk gerado em ${uuidFile.path}")
+        }
+    }
+}
+tasks.named("preBuild") {
+    dependsOn(generateVoskModelUuid)
+}
+tasks.matching { it.name == "mergeDebugAssets" || it.name == "mergeReleaseAssets" }
+    .configureEach {
+        dependsOn(generateVoskModelUuid)
+    }
