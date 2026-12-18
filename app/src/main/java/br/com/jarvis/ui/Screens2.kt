@@ -175,6 +175,8 @@ fun HomeScreen(vm: JarvisViewModel, onNavigate: (String) -> Unit) {
     val wakeActive by vm.wakeWordActive.collectAsStateWithLifecycle()
     val messages by vm.messages.collectAsStateWithLifecycle()
     val error by vm.lastError.collectAsStateWithLifecycle()
+    val capturing by vm.audioCapturing.collectAsStateWithLifecycle()
+    val audioLevel by vm.audioLevel.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val missing = JarvisPermissions.missing(context)
 
@@ -209,6 +211,9 @@ fun HomeScreen(vm: JarvisViewModel, onNavigate: (String) -> Unit) {
             StatusPill("Escuta", state == AssistantState.LISTENING || wakeActive)
             StatusPill("Processando", state == AssistantState.THINKING)
             StatusPill("Falando", state == AssistantState.SPEAKING)
+            if (capturing) {
+                StatusPill("Gravando ${(audioLevel * 100).toInt()}%", true)
+            }
         }
 
         Box(modifier = Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
@@ -570,10 +575,166 @@ fun VoiceSettingsScreen(vm: JarvisViewModel) {
     val s by vm.settings.collectAsStateWithLifecycle()
     val wakeActive by vm.wakeWordActive.collectAsStateWithLifecycle()
     val voices by vm.voices.collectAsStateWithLifecycle()
+    val sttDiag by vm.sttDiagnostics.collectAsStateWithLifecycle()
+    val downloadProgress by vm.whisperDownloadProgress.collectAsStateWithLifecycle()
+    val downloadError by vm.whisperDownloadError.collectAsStateWithLifecycle()
     val context = LocalContext.current
     val requestWake = rememberPermissionRequest { vm.setWakeWordEnabled(true) }
+    var cloudKey by remember(s.openAiApiKey) { mutableStateOf("") }
+    var cloudModel by remember(s.whisperCloudModel) { mutableStateOf(s.whisperCloudModel) }
+    val modelBytes by produceState(0L, s.whisperModelSize, downloadProgress) {
+        value = withContext(Dispatchers.IO) {
+            br.com.jarvis.voice.stt.WhisperModelStore.downloadedBytes(context, s.whisperModelSize)
+        }
+    }
+    val modelReady = modelBytes > 0
 
     Column(modifier = Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+        HubSection("Motor de reconhecimento (transcrição)") {
+            Text("Whisper offline transcreve no próprio aparelho, sem internet. O modelo é baixado uma vez e fica salvo no app.")
+            Spacer(Modifier.height(8.dp))
+            ChipRow(
+                listOf("Whisper offline (Sherpa)", "Whisper na nuvem", "Sistema Android"),
+                s.sttEngine.displayName
+            ) { label ->
+                val engine = br.com.jarvis.data.SttEngineId.values().first { it.displayName == label }
+                vm.updateSettings { it.copy(sttEngine = engine) }
+            }
+            sttDiag.fallbackReason?.let { reason ->
+                Spacer(Modifier.height(8.dp))
+                Text(reason, style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
+            Spacer(Modifier.height(10.dp))
+            Text("Idioma da transcrição", style = MaterialTheme.typography.labelLarge)
+            Spacer(Modifier.height(6.dp))
+            ChipRow(listOf("pt", "en", "es"), s.sttLanguage) { tag ->
+                vm.updateSettings { it.copy(sttLanguage = tag) }
+            }
+
+            if (s.sttEngine == br.com.jarvis.data.SttEngineId.SHERPA_WHISPER) {
+                Spacer(Modifier.height(14.dp))
+                Text("Modelo Whisper offline", style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(6.dp))
+                ChipRow(
+                    br.com.jarvis.data.WhisperModelSize.values().map { it.label },
+                    s.whisperModelSize.label
+                ) { label ->
+                    val size = br.com.jarvis.data.WhisperModelSize.values().first { it.label == label }
+                    vm.updateSettings { it.copy(whisperModelSize = size) }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (modelReady) "Modelo ${s.whisperModelSize.name} baixado (${modelBytes / 1024 / 1024} MB no aparelho)."
+                    else "Modelo ${s.whisperModelSize.name} ainda não baixado (~${s.whisperModelSize.approxMb} MB, uma vez só). Enquanto isso o Jarvis usa o reconhecimento do sistema.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.height(8.dp))
+                if (downloadProgress != null) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        progress = { downloadProgress ?: 0f },
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text("Baixando… ${((downloadProgress ?: 0f) * 100).toInt()}%")
+                } else {
+                    Button(onClick = { vm.downloadWhisperModel() }, enabled = s.sttLanguage.isNotBlank()) {
+                        Text(if (modelReady) "Baixar/concluir download" else "Baixar modelo")
+                    }
+                }
+                downloadError?.let {
+                    Spacer(Modifier.height(6.dp))
+                    Text(it, color = MaterialTheme.colorScheme.error,
+                        style = MaterialTheme.typography.bodySmall)
+                }
+                Text("Recomendado: Wi-Fi. O Base entende melhor o português falado naturalmente; o Tiny é mais rápido e leve.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 6.dp))
+            }
+
+            if (s.sttEngine == br.com.jarvis.data.SttEngineId.CLOUD_WHISPER) {
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    "Atenção: com este motor, o áudio do comando é enviado à API de transcrição que você configurar. Só selecione se concordar com isso.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.error
+                )
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    if (s.openAiApiKey.isNotBlank()) "Chave configurada (valor oculto, guardada criptografada)."
+                    else "Nenhuma chave configurada.",
+                    style = MaterialTheme.typography.bodyMedium
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = cloudKey, onValueChange = { cloudKey = it },
+                    label = { Text("Chave da API de transcrição") }, singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                OutlinedTextField(
+                    value = cloudModel, onValueChange = { cloudModel = it },
+                    label = { Text("Modelo (ex.: whisper-1)") }, singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = {
+                            vm.updateSettings {
+                                it.copy(openAiApiKey = cloudKey.trim(), whisperCloudModel = cloudModel.trim())
+                            }
+                            cloudKey = ""
+                        },
+                        enabled = cloudKey.isNotBlank()
+                    ) { Text("Salvar chave e modelo") }
+                    if (s.openAiApiKey.isNotBlank()) {
+                        OutlinedButton(onClick = { vm.updateSettings { it.copy(openAiApiKey = "") } }) {
+                            Text("Remover")
+                        }
+                    }
+                }
+            }
+
+            Spacer(Modifier.height(14.dp))
+            Text("Tempo máximo de gravação: ${s.maxRecordingSec}s")
+            Slider(
+                value = s.maxRecordingSec.toFloat(),
+                onValueChange = { v -> vm.updateSettings { it.copy(maxRecordingSec = v.toInt().coerceIn(5, 60)) } },
+                valueRange = 5f..60f, steps = 10
+            )
+            Text("Pausa para encerrar a gravação: ${(s.silenceEndMs / 100f) / 10f}s")
+            Slider(
+                value = s.silenceEndMs.toFloat(),
+                onValueChange = { v -> vm.updateSettings { it.copy(silenceEndMs = v.toInt().coerceIn(600, 3000)) } },
+                valueRange = 600f..3000f, steps = 11
+            )
+            Text("Sensibilidade da palavra de ativação: ${s.wakeSensitivity}")
+            Slider(
+                value = s.wakeSensitivity.toFloat(),
+                onValueChange = { v -> vm.updateSettings { it.copy(wakeSensitivity = v.toInt().coerceIn(0, 100)) } },
+                valueRange = 0f..100f
+            )
+            Text("Baixa = menos falsos positivos. Alta = acorda mais fácil, mas pode acordar à toa. Vale quando a escuta é ligada.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+            sttDiag.lastTranscription?.let { last ->
+                Spacer(Modifier.height(10.dp))
+                Text(
+                    "Última transcrição (${sttDiag.effectiveEngine.displayName}, ${sttDiag.lastProcessingMs ?: 0}ms): $last",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+            sttDiag.lastErrorMessage?.let { err ->
+                Text("Último erro de transcrição: $err (${sttDiag.lastErrorKind})",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error)
+            }
+        }
+
         HubSection("Palavra de ativação — “${s.wakeWord}” (offline, Vosk)") {
             HubSwitchRow(
                 "Ouvir “${s.wakeWord}” em segundo plano",

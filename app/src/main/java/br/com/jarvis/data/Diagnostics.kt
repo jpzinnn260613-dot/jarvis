@@ -55,6 +55,46 @@ object Diagnostics {
             TtsManager.languageError()
                 ?: if (TtsManager.ready.value) "Voz ${settings.languageTag} pronta." else "TTS ainda inicializando."
         )
+        // --- reconhecimento de voz (STT/Whisper) ---
+        val sttDiag = br.com.jarvis.voice.stt.SttDiagnosticsStore.state.value
+        val whisperPresent = br.com.jarvis.voice.stt.WhisperModelStore.isDownloaded(app, settings.whisperModelSize)
+        val whisperMb = br.com.jarvis.voice.stt.WhisperModelStore.downloadedBytes(app, settings.whisperModelSize) / 1024 / 1024
+        checks += DiagnosticCheck(
+            "Motor de transcrição",
+            null,
+            "Configurado: ${settings.sttEngine.displayName} · Em uso: ${sttDiag.effectiveEngine.displayName} · Idioma: ${settings.sttLanguage}" +
+                (sttDiag.fallbackReason?.let { "\nFallback: $it" } ?: "")
+        )
+        checks += DiagnosticCheck(
+            "Captura de áudio (16 kHz)",
+            br.com.jarvis.voice.AudioCapture.isSupported(),
+            "AudioRecord mono PCM16 a 16 kHz suportado neste aparelho." +
+                if (sttDiag.capturing) " Capturando agora." else ""
+        )
+        checks += DiagnosticCheck(
+            "Modelo Whisper offline (Sherpa)",
+            if (settings.sttEngine == br.com.jarvis.data.SttEngineId.SHERPA_WHISPER) whisperPresent else null,
+            if (whisperPresent) "Modelo ${settings.whisperModelSize.name} baixado (${whisperMb} MB) em filesDir/whisper."
+            else "Modelo ${settings.whisperModelSize.name} não baixado (~${settings.whisperModelSize.approxMb} MB) — baixe na tela Voz."
+        )
+        checks += DiagnosticCheck(
+            "API Whisper na nuvem",
+            if (settings.sttEngine == br.com.jarvis.data.SttEngineId.CLOUD_WHISPER)
+                settings.openAiApiKey.isNotBlank() else null,
+            if (settings.openAiApiKey.isNotBlank())
+                "Chave configurada (oculta) · modelo ${settings.whisperCloudModel}."
+            else "Sem chave configurada — o áudio só sai do aparelho com este motor selecionado e chave salva."
+        )
+        checks += DiagnosticCheck(
+            "Última transcrição",
+            sttDiag.lastErrorKind?.let { it != br.com.jarvis.voice.stt.SttFailureKind.EMPTY_TRANSCRIPTION },
+            buildString {
+                sttDiag.lastTranscription?.let { append("“$it” · ${sttDiag.lastProcessingMs}ms") }
+                sttDiag.lastErrorKind?.let { append("Erro ${it}: ${sttDiag.lastErrorMessage}") }
+                if (isEmpty()) append("Nenhuma transcrição ainda nesta sessão.")
+            }
+        )
+
         val modelOk = WakeWordManager.isModelAvailable(app)
         checks += DiagnosticCheck(
             "Modelo offline da palavra de ativação (Vosk)",

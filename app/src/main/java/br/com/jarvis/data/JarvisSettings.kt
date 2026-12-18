@@ -9,6 +9,21 @@ enum class AiProvider(val displayName: String) {
 
 enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
+/** Motor de transcrição (STT). O padrão é o Whisper offline; sem modelo baixado, o AssistantEngine cai para o sistema com aviso no diagnóstico. */
+enum class SttEngineId(val displayName: String) {
+    SHERPA_WHISPER("Whisper offline (Sherpa)"),
+    CLOUD_WHISPER("Whisper na nuvem"),
+    SYSTEM("Sistema Android")
+}
+
+/** Tamanho do modelo Whisper offline (arquivos reais do repositório csukuangfj/sherpa-onnx-whisper-* no HuggingFace). */
+enum class WhisperModelSize(val label: String, val encoderFile: String, val decoderFile: String, val tokensFile: String, val approxMb: Int) {
+    TINY("Tiny — rápido (~103 MB)", "tiny-encoder.int8.onnx", "tiny-decoder.int8.onnx", "tiny-tokens.txt", 103),
+    BASE("Base — mais preciso em pt-BR (~160 MB)", "base-encoder.int8.onnx", "base-decoder.int8.onnx", "base-tokens.txt", 160);
+
+    fun hfBaseUrl(): String = "https://huggingface.co/csukuangfj/sherpa-onnx-whisper-${name.lowercase()}/resolve/main"
+}
+
 /** Opções de personalidade/tom oferecidas na tela de personalização. */
 object PersonalityPresets {
     val personalities = listOf("Equilibrado", "Formal", "Amigável", "Irônico", "Direto", "Divertido")
@@ -49,6 +64,15 @@ data class JarvisSettings(
     val systemPrompt: String = "",
     val apiTimeoutSec: Int = 60,
     val apiMaxRetries: Int = 1,
+    // --- reconhecimento de voz (STT) ---
+    val sttEngine: SttEngineId = SttEngineId.SHERPA_WHISPER,
+    val sttLanguage: String = "pt",
+    val whisperModelSize: WhisperModelSize = WhisperModelSize.BASE,
+    val openAiApiKey: String = "",
+    val whisperCloudModel: String = "whisper-1",
+    val maxRecordingSec: Int = 20,
+    val silenceEndMs: Int = 1200,
+    val wakeSensitivity: Int = 70,
     // --- comportamento ---
     val wakeWordEnabled: Boolean = false,
     val continuousConversation: Boolean = true,

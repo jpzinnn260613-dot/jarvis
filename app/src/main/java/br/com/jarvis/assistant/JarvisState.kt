@@ -28,6 +28,23 @@ object JarvisState {
     private val _wakeWordActive = MutableStateFlow(false)
     val wakeWordActive: StateFlow<Boolean> = _wakeWordActive.asStateFlow()
 
+    /** true enquanto o microfone está capturando áudio para transcrição (Whisper). */
+    private val _audioCapturing = MutableStateFlow(false)
+    val audioCapturing: StateFlow<Boolean> = _audioCapturing.asStateFlow()
+
+    /** Nível instantâneo do microfone (0..1) durante a captura — para o indicador visual. */
+    private val _audioLevel = MutableStateFlow(0f)
+    val audioLevel: StateFlow<Float> = _audioLevel.asStateFlow()
+
+    fun setAudioCapturing(capturing: Boolean, level: Float = 0f) {
+        _audioCapturing.value = capturing
+        _audioLevel.value = if (capturing) level else 0f
+    }
+
+    fun setAudioLevel(level: Float) {
+        _audioLevel.value = level.coerceIn(0f, 1f)
+    }
+
     private val _lastError = MutableStateFlow<String?>(null)
     val lastError: StateFlow<String?> = _lastError.asStateFlow()
 
@@ -55,5 +72,7 @@ object JarvisState {
     fun resetConversationText() {
         _partialUserText.value = ""
         _partialAssistantText.value = ""
+        _audioCapturing.value = false
+        _audioLevel.value = 0f
     }
 }

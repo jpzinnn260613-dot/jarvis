@@ -65,7 +65,8 @@ class WakeWordService : Service() {
                 JarvisState.setWakeWordActive(true)
                 updateNotification(getString(R.string.wake_notification_text))
             },
-            wakeWord = SettingsRepository.current().wakeWord
+            wakeWord = SettingsRepository.current().wakeWord,
+            wakeSensitivity = SettingsRepository.current().wakeSensitivity
         )
     }
 

@@ -49,6 +49,16 @@ jobs:
           test -s app/src/main/assets/model/uuid
           du -sh app/src/main/assets/model
 
+      - name: Baixar AAR do Sherpa-ONNX (Whisper offline)
+        run: |
+          set -euo pipefail
+          mkdir -p app/libs
+          curl -L --fail --retry 3 \
+            -o app/libs/sherpa-onnx.aar \
+            https://github.com/k2-fsa/sherpa-onnx/releases/download/v2.0.4/sherpa-onnx-2.0.4.aar
+          test -s app/libs/sherpa-onnx.aar
+          du -sh app/libs/sherpa-onnx.aar
+
       - name: Testes unitários (JVM)
         run: ./gradlew testDebugUnitTest --no-daemon
 

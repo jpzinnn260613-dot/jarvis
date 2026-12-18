@@ -33,8 +33,19 @@ class WakeWordManager(
     private val onWakeWord: () -> Unit,
     private val onError: (String) -> Unit,
     private val onReady: () -> Unit = {},
-    wakeWord: String = "Jarvis"
+    wakeWord: String = "Jarvis",
+    wakeSensitivity: Int = 70
 ) : RecognitionListener {
+
+    // Sensibilidade 0..100: estrita (<40), padrão (40..79), relaxada (>=80).
+    private val fuzzyShortEdits: Int = when {
+        wakeSensitivity < 40 -> 1
+        else -> 2
+    }
+    private val fuzzyTokenEdits: Int = when {
+        wakeSensitivity >= 80 -> 2
+        else -> 1
+    }
 
     /** Palavra de ativação configurada (normalizada), além das variantes de "jarvis". */
     private val customWakeWord: String =
@@ -283,13 +294,13 @@ class WakeWordManager(
         val fuzzyTargets = listOf("jarvis", customWakeWord.replace(" ", ""))
             .filter { it.isNotBlank() }
         if (fuzzyTargets.any { t ->
-                compact.length in 5..10 && levenshtein(compact, t) <= 2
+                compact.length in 5..10 && levenshtein(compact, t) <= fuzzyShortEdits
             }
         ) {
             return true
         }
         return normalized.split(" ").any { token ->
-            token.length >= 6 && fuzzyTargets.any { t -> levenshtein(token, t) <= 1 }
+            token.length >= 6 && fuzzyTargets.any { t -> levenshtein(token, t) <= fuzzyTokenEdits }
         }
     }
 

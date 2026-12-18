@@ -43,6 +43,31 @@ interface (a UI mostra apenas "configurada").
 - **Gemini (padrão `gemini-2.5-flash`)**: <https://aistudio.google.com> → Get API key
 - **Groq (padrão `llama-3.3-70b-versatile`)**: <https://console.groq.com> → API Keys
 
+## Reconhecimento de voz (Whisper)
+
+A transcrição tem 3 motores selecionáveis em **Voz** (a palavra de ativação
+continua sendo o Vosk, separada da transcrição):
+
+1. **Whisper offline (Sherpa-ONNX)** — padrão. Inferência local na CPU com o
+   AAR oficial do Sherpa-ONNX (Apache-2.0). O modelo é **baixado uma vez no
+   aparelho** (Wi-Fi recomendado): Tiny ~103 MB (rápido) ou **Base ~160 MB**
+   (melhor pt-BR), arquivos reais de `csukuangfj/sherpa-onnx-whisper-{tiny,base}`
+   no HuggingFace (Whisper: MIT). Sem modelo baixado, o Jarvis usa o motor
+   do sistema e avisa no diagnóstico.
+2. **Whisper na nuvem** — API oficial de transcrições (`whisper-1` padrão).
+   Sua chave fica criptografada no aparelho. **O áudio sai do aparelho
+   apenas com este motor selecionado.**
+3. **Sistema Android** — `SpeechRecognizer` (comportamento original).
+
+A captura dos motores Whisper usa `AudioRecord` 16 kHz/mono/PCM16, com
+indicador de microfone ativo, tempo máximo e pausa para encerrar
+configuráveis. Transcrição vazia nunca é enviada ao Gemini; erros de
+captura, transcrição, rede, chave e modelo são separados e mostrados no
+**Diagnóstico**.
+
+Para compilar localmente, baixe antes o AAR do Sherpa para
+`app/libs/sherpa-onnx.aar` (o CI faz isso automaticamente).
+
 ## Build
 
 ```bash
@@ -73,8 +98,10 @@ e funciona — só não acorda por voz em segundo plano.
 - Reinício do aparelho: o Android 14+ não deixa serviço de microfone nascer
   sozinho do fundo — religue a escuta uma vez com o app aberto.
 - Testes físicos em aparelho não constam desta entrega: há testes
-  automatizados de JVM (comandos, wake word, prompt, erros de API).
-  Voz/STT/acessibilidade precisam de validação no seu celular.
+  automatizados de JVM (comandos, wake word, prompt, erros de API,
+  captura/análise de áudio, WAV, resolvedor de motor e erros do STT).
+  Voz/STT/acessibilidade — incluindo a inferência do Whisper offline —
+  precisam de validação no seu celular.
 
 ## Estrutura
 

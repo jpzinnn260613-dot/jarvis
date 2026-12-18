@@ -39,6 +39,13 @@ object AssistantEngine {
     private lateinit var appContext: Context
     private lateinit var speech: SpeechManager
     private lateinit var executor: ActionExecutor
+    private lateinit var capture: br.com.jarvis.voice.AudioCapture
+    private lateinit var sherpaTranscriber: br.com.jarvis.voice.stt.SherpaWhisperTranscriber
+    private lateinit var cloudTranscriber: br.com.jarvis.voice.stt.CloudWhisperTranscriber
+
+    /** Última falha de transcrição (para falar a mensagem específica, nunca um genérico). */
+    @Volatile
+    private var lastSttFailure: br.com.jarvis.voice.stt.TranscriptionResult.Failure? = null
 
     // Escopo próprio do app: sobrevive à Activity e à VoiceInteractionSession
     // (o hide() da sessão encerra a sessão, mas não esta conversa).
@@ -58,6 +65,9 @@ object AssistantEngine {
             TtsManager.applySettings(s.ttsRate, s.ttsPitch, s.ttsVolume, s.ttsVoiceName, s.languageTag)
         }
         speech = SpeechManager(appContext) { SettingsRepository.current().languageTag }
+        capture = br.com.jarvis.voice.AudioCapture(appContext)
+        sherpaTranscriber = br.com.jarvis.voice.stt.SherpaWhisperTranscriber(appContext)
+        cloudTranscriber = br.com.jarvis.voice.stt.CloudWhisperTranscriber()
         executor = ActionExecutor(appContext) { prompt -> askConfirmation(prompt) }
         initialized = true
     }
@@ -119,13 +129,13 @@ object AssistantEngine {
                 val heard = currentText ?: listenOnce()
                 currentText = null
                 if (heard == null) {
-                    // Falha de escuta na 1a rodada: fala o motivo em vez de morrer mudo.
+                    // Falha de escuta/transcrição na 1a rodada: fala o motivo
+                    // ESPECÍFICO (captura, transcrição, rede, chave, modelo) —
+                    // nunca um "não entendi" genérico para falha técnica.
                     if (rounds == 1 && initialText == null) {
-                        speech.lastErrorCode?.let { code ->
-                            speechErrorMessage(code)?.let { msg ->
-                                runCatching { speakAndWait(msg) }
-                            }
-                        }
+                        val msg = lastSttFailure?.userMessage
+                            ?: speech.lastErrorCode?.let { speechErrorMessage(it) }
+                        if (msg != null) runCatching { speakAndWait(msg) }
                     }
                     break
                 }
@@ -199,12 +209,117 @@ object AssistantEngine {
         else -> null
     }
 
+    /**
+     * Escuta um comando pelo motor resolvido:
+     * - SYSTEM: SpeechRecognizer (com parciais ao vivo, comportamento original);
+     * - SHERPA_WHISPER / CLOUD_WHISPER: captura via AudioCapture (com indicador
+     *   de microfone ativo) e transcreve o áudio completo.
+     * Transcrição vazia nunca é devolvida — vira [lastSttFailure] específico.
+     */
     private suspend fun listenOnce(): String? {
         JarvisState.setState(AssistantState.LISTENING)
         JarvisState.setPartialUser("")
-        val heard = withTimeoutOrNull(LISTEN_TIMEOUT_MS) { speech.listen() }
+        lastSttFailure = null
+        val settings = SettingsRepository.current()
+        val modelPresent = br.com.jarvis.voice.stt.WhisperModelStore.isDownloaded(
+            appContext, settings.whisperModelSize
+        )
+        val resolved = br.com.jarvis.voice.stt.SttEngineResolver.resolve(settings, modelPresent)
+        br.com.jarvis.voice.stt.SttDiagnosticsStore.update {
+            it.copy(
+                configuredEngine = settings.sttEngine,
+                effectiveEngine = resolved.engine,
+                fallbackReason = resolved.fallbackReason,
+                sherpaModelPresent = modelPresent
+            )
+        }
+
+        if (resolved.engine == br.com.jarvis.data.SttEngineId.SYSTEM) {
+            val heard = withTimeoutOrNull(LISTEN_TIMEOUT_MS) { speech.listen() }
+            JarvisState.setPartialUser("")
+            val text = heard?.trim()?.takeIf { it.isNotEmpty() }
+            if (text != null) {
+                br.com.jarvis.voice.stt.SttDiagnosticsStore.onSuccess(
+                    settings.sttEngine, resolved.engine, resolved.fallbackReason, modelPresent,
+                    br.com.jarvis.voice.stt.TranscriptionResult.Success(
+                        text, br.com.jarvis.data.SttEngineId.SYSTEM, 0, settings.sttLanguage
+                    )
+                )
+            }
+            return text
+        }
+
+        // Motores Whisper: captura completa primeiro, transcrição depois.
+        JarvisState.setAudioCapturing(true)
+        JarvisState.setPartialUser("Gravando áudio…")
+        br.com.jarvis.voice.stt.SttDiagnosticsStore.update { it.copy(capturing = true) }
+        val captureResult = try {
+            capture.record(
+                maxDurationMs = settings.maxRecordingSec.coerceIn(5, 60) * 1000L,
+                silenceEndMs = settings.silenceEndMs.coerceIn(600, 3000).toLong(),
+                onLevel = { JarvisState.setAudioLevel(it) }
+            )
+        } catch (e: CancellationException) {
+            JarvisState.setAudioCapturing(false)
+            br.com.jarvis.voice.stt.SttDiagnosticsStore.update { it.copy(capturing = false) }
+            throw e
+        }
+        JarvisState.setAudioCapturing(false)
+        br.com.jarvis.voice.stt.SttDiagnosticsStore.update { it.copy(capturing = false) }
         JarvisState.setPartialUser("")
-        return heard?.trim()?.takeIf { it.isNotEmpty() }
+
+        val audio = when (captureResult) {
+            is br.com.jarvis.voice.CaptureResult.Success -> captureResult.audio
+            br.com.jarvis.voice.CaptureResult.PermissionDenied -> {
+                failStt(settings, resolved, modelPresent, br.com.jarvis.voice.stt.SttFailureKind.PERMISSION_DENIED, "Permissão de microfone negada na captura")
+                return null
+            }
+            br.com.jarvis.voice.CaptureResult.EmptyAudio -> {
+                failStt(settings, resolved, modelPresent, br.com.jarvis.voice.stt.SttFailureKind.EMPTY_AUDIO, "Captura sem fala audível")
+                return null
+            }
+            is br.com.jarvis.voice.CaptureResult.InitFailed -> {
+                failStt(settings, resolved, modelPresent, br.com.jarvis.voice.stt.SttFailureKind.UNAVAILABLE, captureResult.detail)
+                return null
+            }
+        }
+
+        val result = if (resolved.engine == br.com.jarvis.data.SttEngineId.SHERPA_WHISPER) {
+            sherpaTranscriber.transcribe(audio, settings)
+        } else {
+            cloudTranscriber.transcribe(audio, settings)
+        }
+        return when (result) {
+            is br.com.jarvis.voice.stt.TranscriptionResult.Success -> {
+                br.com.jarvis.voice.stt.SttDiagnosticsStore.onSuccess(
+                    settings.sttEngine, resolved.engine, resolved.fallbackReason, modelPresent, result
+                )
+                result.text
+            }
+            is br.com.jarvis.voice.stt.TranscriptionResult.Failure -> {
+                lastSttFailure = result
+                br.com.jarvis.voice.stt.SttDiagnosticsStore.onFailure(
+                    settings.sttEngine, resolved.engine, resolved.fallbackReason, modelPresent, result
+                )
+                Log.w(TAG, "STT falhou (${result.kind}): ${result.message}")
+                null
+            }
+        }
+    }
+
+    private fun failStt(
+        settings: br.com.jarvis.data.JarvisSettings,
+        resolved: br.com.jarvis.voice.stt.ResolvedSttEngine,
+        modelPresent: Boolean,
+        kind: br.com.jarvis.voice.stt.SttFailureKind,
+        detail: String
+    ) {
+        val failure = br.com.jarvis.voice.stt.TranscriptionResult.Failure(kind, detail, engine = resolved.engine)
+        lastSttFailure = failure
+        br.com.jarvis.voice.stt.SttDiagnosticsStore.onFailure(
+            settings.sttEngine, resolved.engine, resolved.fallbackReason, modelPresent, failure
+        )
+        Log.w(TAG, "STT falhou (${failure.kind}): ${failure.message}")
     }
 
     /**

@@ -67,6 +67,14 @@ object SettingsRepository {
             systemPrompt = prefs.getString("system_prompt", "") ?: "",
             apiTimeoutSec = prefs.getInt("api_timeout", 60).coerceIn(10, 180),
             apiMaxRetries = prefs.getInt("api_retries", 1).coerceIn(0, 3),
+            sttEngine = enum("stt_engine", SttEngineId.SHERPA_WHISPER, SttEngineId.values()),
+            sttLanguage = prefs.getString("stt_language", "pt") ?: "pt",
+            whisperModelSize = enum("whisper_size", WhisperModelSize.BASE, WhisperModelSize.values()),
+            openAiApiKey = prefs.getString("openai_key", "") ?: "",
+            whisperCloudModel = prefs.getString("whisper_cloud_model", "whisper-1") ?: "whisper-1",
+            maxRecordingSec = prefs.getInt("max_recording_sec", 20).coerceIn(5, 60),
+            silenceEndMs = prefs.getInt("silence_end_ms", 1200).coerceIn(600, 3000),
+            wakeSensitivity = prefs.getInt("wake_sensitivity", 70).coerceIn(0, 100),
             wakeWordEnabled = prefs.getBoolean("wake_enabled", false),
             continuousConversation = prefs.getBoolean("continuous", true),
             overlayEnabled = prefs.getBoolean("overlay_enabled", false)
@@ -116,6 +124,14 @@ object SettingsRepository {
                 .putString("system_prompt", next.systemPrompt)
                 .putInt("api_timeout", next.apiTimeoutSec)
                 .putInt("api_retries", next.apiMaxRetries)
+                .putString("stt_engine", next.sttEngine.name)
+                .putString("stt_language", next.sttLanguage)
+                .putString("whisper_size", next.whisperModelSize.name)
+                .putString("openai_key", next.openAiApiKey)
+                .putString("whisper_cloud_model", next.whisperCloudModel)
+                .putInt("max_recording_sec", next.maxRecordingSec)
+                .putInt("silence_end_ms", next.silenceEndMs)
+                .putInt("wake_sensitivity", next.wakeSensitivity)
                 .putBoolean("wake_enabled", next.wakeWordEnabled)
                 .putBoolean("continuous", next.continuousConversation)
                 .putBoolean("overlay_enabled", next.overlayEnabled)

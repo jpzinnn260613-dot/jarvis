@@ -15,6 +15,10 @@ android {
         targetSdk = 35
         versionCode = 2
         versionName = "2.0.0"
+        // Sherpa-ONNX (Whisper offline): so ABIs de celular; reduz o APK.
+        ndk {
+            abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+        }
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -84,6 +88,10 @@ dependencies {
     // Palavra de ativação offline (Vosk + JNA)
     implementation("com.alphacephei:vosk-android:0.3.47@aar")
     implementation("net.java.dev.jna:jna:5.13.0@aar")
+
+    // Whisper offline via Sherpa-ONNX (AAR oficial v2.0.4, baixado no CI
+    // para app/libs/ — ver .github/workflows e README). Apache-2.0.
+    implementation(files("libs/sherpa-onnx.aar"))
 
     // Testes JVM (lógica pura: comandos locais, wake word, prompt, erros de API)
     testImplementation("junit:junit:4.13.2")
